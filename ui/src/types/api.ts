@@ -726,6 +726,7 @@ export interface FetchUserListResponse {
 }
 
 export interface APIKeyScope {
+  inherit?: boolean
   exec?: boolean
   delete?: boolean
   secrets?: boolean
@@ -737,7 +738,11 @@ export interface APIKeyScope {
 }
 
 export interface APIKey {
-  keyPolicy?: { scopes: APIKeyScope[] }
+  keyPolicy?: {
+    defaultAccess?: APIKeyScope['access']
+    clusterDefaults?: Record<string, APIKeyScope['access']>
+    scopes: APIKeyScope[]
+  }
   id: number
   username: string
   apiKey: string

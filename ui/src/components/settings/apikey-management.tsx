@@ -366,19 +366,14 @@ export function APIKeyManagement() {
         open={!!mcpConfigKey}
         onOpenChange={(open) => !open && setMcpConfigKey(null)}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl grid-cols-[minmax(0,1fr)]">
           <DialogHeader>
             <DialogTitle>
               {t('apikeyManagement.mcp.title', 'MCP Server Configuration')}
               {' · '}
               {mcpConfigKey?.username}
             </DialogTitle>
-            <DialogDescription>
-              {t(
-                'apikeyManagement.mcp.description',
-                'Add this configuration to your MCP client (e.g. Claude Code, Cursor) to connect to Kite using this API key. Access is governed by the roles assigned to this key.'
-              )}
-            </DialogDescription>
+            <DialogDescription>{t('keyScopes.description')}</DialogDescription>
           </DialogHeader>
           {mcpConfigKey && (
             <APIKeyScopes
@@ -392,30 +387,35 @@ export function APIKeyManagement() {
               }}
             />
           )}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="text-muted-foreground">
-                {t('apikeyManagement.mcp.endpoint', 'Endpoint')}
-              </span>
-              <code className="bg-muted px-2 py-1 rounded text-xs break-all">
-                {mcpEndpoint}
-              </code>
+          <details className="min-w-0 rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {t('keyScopes.client')}
+            </summary>
+            <div className="mt-3 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">
+                  {t('apikeyManagement.mcp.endpoint', 'Endpoint')}
+                </span>
+                <code className="bg-muted px-2 py-1 rounded text-xs break-all">
+                  {mcpEndpoint}
+                </code>
+              </div>
+              <div className="relative">
+                <pre className="bg-muted p-3 rounded-md text-xs overflow-x-auto">
+                  <code>{mcpConfigJson}</code>
+                </pre>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="absolute top-2 right-2"
+                  onClick={() => copyToClipboard(mcpConfigJson)}
+                >
+                  <IconCopy className="mr-1.5 h-3.5 w-3.5" />
+                  {t('common.actions.copy', 'Copy')}
+                </Button>
+              </div>
             </div>
-            <div className="relative">
-              <pre className="bg-muted p-3 rounded-md text-xs overflow-x-auto">
-                <code>{mcpConfigJson}</code>
-              </pre>
-              <Button
-                variant="outline"
-                size="sm"
-                className="absolute top-2 right-2"
-                onClick={() => copyToClipboard(mcpConfigJson)}
-              >
-                <IconCopy className="mr-1.5 h-3.5 w-3.5" />
-                {t('common.actions.copy', 'Copy')}
-              </Button>
-            </div>
-          </div>
+          </details>
         </DialogContent>
       </Dialog>
     </>

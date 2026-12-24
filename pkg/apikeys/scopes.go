@@ -16,8 +16,8 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 		var req struct {
-			Mode   string              `json:"mode" binding:"required,oneof=roles scoped"`
-			Scopes []model.APIKeyScope `json:"scopes" binding:"max=100,dive"`
+			Mode string `json:"mode" binding:"required,oneof=roles scoped"`
+			model.APIKeyPolicy
 		}
 		if err != nil || id == 0 || c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil || (req.Mode == "scoped") != (len(req.Scopes) > 0) {
 			c.JSON(400, gin.H{"error": "Invalid API key ID, scope mode or scopes"})
@@ -29,6 +29,7 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 			return
 		}
 		user.KeyPolicy = nil
+		req.ResolveInheritance()
 		seen := map[string]map[string]bool{}
 		for _, s := range req.Scopes {
 			if cs, err := cm.GetClientSet(s.Cluster); err != nil || cs.Name != s.Cluster || !rbac.CanAccessCluster(*user, s.Cluster) ||
@@ -43,7 +44,7 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 			if seen[s.Cluster] == nil {
 				seen[s.Cluster] = map[string]bool{}
 			}
-			if seen[s.Cluster][s.Namespace] || seen[s.Cluster]["*"] || (s.Namespace == "*" && len(seen[s.Cluster]) > 0) {
+			if seen[s.Cluster][s.Namespace] {
 				c.JSON(400, gin.H{"error": "Overlapping scopes"})
 				return
 			}
@@ -51,7 +52,7 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 		}
 
 		if req.Mode == "scoped" {
-			user.KeyPolicy = &model.APIKeyPolicy{Scopes: req.Scopes}
+			user.KeyPolicy = &req.APIKeyPolicy
 		}
 		if err := model.DB.Model(user).Select("KeyPolicy").Updates(user).Error; err != nil {
 			c.JSON(500, gin.H{"error": "Could not update API key scopes"})

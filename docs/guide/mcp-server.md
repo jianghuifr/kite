@@ -4,11 +4,11 @@ Kite exposes a built-in [Model Context Protocol (MCP)](https://modelcontextproto
 
 ## API key scopes
 
-Open **Settings → API Keys → ⋯ → MCP Config**, enable **Restrict this API key**, add cluster and namespace rows and click **Save scopes**. Edit the same key at any time. Replace previous personal MCP tokens with an API key.
+Open **Settings → API Keys → ⋯ → MCP Config → Custom scopes**. Choose a default, select visible clusters and open **Configure namespaces**. Choose all permitted namespaces or selected namespaces only, then save. Expand Client configuration to copy the connection details.
 
-A key can grant read/write on all of `dev`, read/write on `test/alpha`, and read-only on `test/beta`. Unselected scopes are denied. Scopes match names. All namespaces (`*`) includes future namespaces accessible to the key and cannot overlap individual rows in the same cluster.
+For example, set the default to read only, set `dev` to read/write and override `dev/billing` to read only. All other namespaces in `dev`, including future ones, inherit read/write. In `prod`, choose selected namespaces only and check `backend` to grant inherited read access to that namespace alone.
 
-Both MCP and Kubernetes API requests must satisfy the assigned roles and the saved scopes. Keys without scopes retain their assigned permissions. Uncheck the restriction and confirm to restore full role access.
+Namespace overrides take precedence over cluster settings, then the global default. In all-namespaces mode an override replaces the entire cluster grant including advanced permissions. Inherit clears that override. Check the resolved scope and advanced permissions before saving. Both MCP and Kubernetes API requests must also satisfy assigned roles. Select Roles only and confirm to restore full role access. Existing grants are preserved. Remove broad wildcard grants before downgrading to a version without override precedence.
 
 Scoped keys can use the REST API for cluster discovery, built-in Kubernetes resource CRUD, Apply, Pod logs and Pod exec. Other routes including administration, proxies, dynamic CR routes and direct Helm endpoints are blocked. Use MCP for Helm operations. Disable anonymous access so callers cannot fall back to a separate anonymous identity.
 
