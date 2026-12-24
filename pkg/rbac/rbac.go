@@ -119,7 +119,7 @@ func HasResourcePermission(user model.User, resource, verb, cluster string) bool
 func CanAccessCluster(user model.User, name string) bool {
 	if key := user.KeyPolicy; key != nil {
 		return slices.ContainsFunc(key.Scopes, func(s model.APIKeyScope) bool {
-			if s.Cluster != name {
+			if s.Cluster != name || s.Denied() {
 				return false
 			}
 			owner := user

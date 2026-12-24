@@ -725,22 +725,26 @@ export interface FetchUserListResponse {
   size: number
 }
 
-export interface APIKeyScope {
+export type KeyAccess = 'read-only' | 'read-write'
+export type KeyCapabilities = Partial<
+  Record<'exec' | 'delete' | 'secrets' | 'helm' | 'clusterWrite', boolean>
+>
+export interface APIKeyScope extends KeyCapabilities {
+  advanced?: KeyCapabilities | null
+  exclusionMode?: boolean
+  excludedAccess?: KeyAccess | 'deny' | 'inherit'
   inherit?: boolean
-  exec?: boolean
-  delete?: boolean
-  secrets?: boolean
-  clusterWrite?: boolean
-  helm?: boolean
   cluster: string
   namespace: string
-  access: 'read-only' | 'read-write'
+  access: KeyAccess | 'deny' | 'excluded'
 }
 
 export interface APIKey {
   keyPolicy?: {
-    defaultAccess?: APIKeyScope['access']
-    clusterDefaults?: Record<string, APIKeyScope['access']>
+    advanced?: KeyCapabilities
+    clusterAdvanced?: Record<string, KeyCapabilities>
+    defaultAccess?: KeyAccess
+    clusterDefaults?: Record<string, KeyAccess>
     scopes: APIKeyScope[]
   }
   id: number

@@ -4,11 +4,11 @@ Kite exposes a built-in [Model Context Protocol (MCP)](https://modelcontextproto
 
 ## API key scopes
 
-Open **Settings → API Keys → ⋯ → MCP Config → Custom scopes**. Choose a default, select visible clusters and open **Configure namespaces**. Choose all permitted namespaces or selected namespaces only, then save. Expand Client configuration to copy the connection details.
+Open **Settings → API Keys → ⋯ → MCP Config → Custom scopes**, select a cluster and click **Configure namespaces**. Select rows in the first column for bulk actions. **Apply to draft** returns to the list. **Save configuration** activates changes. Cancel discards drawer changes. Undo restores the saved policy.
 
 For example, set the default to read only, set `dev` to read/write and override `dev/billing` to read only. All other namespaces in `dev`, including future ones, inherit read/write. In `prod`, choose selected namespaces only and check `backend` to grant inherited read access to that namespace alone.
 
-Namespace overrides take precedence over cluster settings, then the global default. In all-namespaces mode an override replaces the entire cluster grant including advanced permissions. Inherit clears that override. Check the resolved scope and advanced permissions before saving. Both MCP and Kubernetes API requests must also satisfy assigned roles. Select Roles only and confirm to restore full role access. Existing grants are preserved. Remove broad wildcard grants before downgrading to a version without override precedence.
+All and exclusion modes include future namespaces. Uncheck Visible to exclude a namespace. Selected-only mode includes visible rows only. A visible row can also be set to No access. Exclusions and denials block unfiltered cluster-wide access, overview and Prometheus queries.
 
 Scoped keys can use the REST API for cluster discovery, built-in Kubernetes resource CRUD, Apply, Pod logs and Pod exec. Other routes including administration, proxies, dynamic CR routes and direct Helm endpoints are blocked. Use MCP for Helm operations. Disable anonymous access so callers cannot fall back to a separate anonymous identity.
 
@@ -18,7 +18,7 @@ Scoped keys can use the REST API for cluster discovery, built-in Kubernetes reso
 
 ### Advanced permissions
 
-Each row has five opt-in permissions.
+Resolve the base level and each advanced permission independently from namespace, cluster and global defaults. Global advanced permissions default to denied. Read-only locks writes until write access is restored. Existing explicit namespace grants preserve their previous settings. Assigned roles still apply per resource and operation. Roles only clears restrictions. Remove broad wildcard grants before downgrading to versions without override precedence.
 
 - Direct Secret access exposes original Secret data, including reversible Base64 values. Read-only scopes may opt in. Writes and deletes require separate permissions.
 - Pod exec requires read/write and the key’s pods exec grant.

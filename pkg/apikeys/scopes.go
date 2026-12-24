@@ -37,7 +37,7 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 				c.JSON(403, gin.H{"error": "Cluster or namespace unavailable"})
 				return
 			}
-			if (s.ClusterWrite && s.Namespace != "*") || (s.Access != "read-write" && (s.Delete || s.Exec || s.ClusterWrite || s.Helm)) {
+			if !validScopePermissions(s) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid advanced permissions for this scope"})
 				return
 			}
@@ -51,6 +51,12 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 			seen[s.Cluster][s.Namespace] = true
 		}
 
+		for _, s := range req.Scopes {
+			if s.Access == "excluded" && !seen[s.Cluster]["*"] {
+				c.JSON(400, gin.H{"error": "Exclusions require a cluster default"})
+				return
+			}
+		}
 		if req.Mode == "scoped" {
 			user.KeyPolicy = &req.APIKeyPolicy
 		}
@@ -61,4 +67,11 @@ func UpdateScopes(cm *cluster.ClusterManager) gin.HandlerFunc {
 		model.InvalidateUserCache(id)
 		c.JSON(200, gin.H{"keyPolicy": user.KeyPolicy})
 	}
+}
+
+func validScopePermissions(s model.APIKeyScope) bool {
+	if s.Namespace == "*" && s.Denied() || s.Namespace != "*" && s.ClusterWrite {
+		return false
+	}
+	return s.Access == "read-write" || (!s.Delete && !s.Exec && !s.ClusterWrite && !s.Helm)
 }
