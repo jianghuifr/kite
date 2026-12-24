@@ -10,6 +10,7 @@ import (
 	"github.com/zxh326/kite/pkg/common"
 	"github.com/zxh326/kite/pkg/model"
 	"github.com/zxh326/kite/pkg/rbac"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 func RBACMiddleware() gin.HandlerFunc {
@@ -20,6 +21,10 @@ func RBACMiddleware() gin.HandlerFunc {
 		verbs := method2verb(c.Request.Method)
 		path := c.Request.URL.EscapedPath()
 		ns, resource := url2namespaceresource(path)
+		if user.KeyPolicy != nil {
+			authorizeScopedResource(c, user, cs.Name, verbs)
+			return
+		}
 		if ns == "" || resource == "" {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"error": "Invalid resource URL"})
 			return
@@ -236,4 +241,48 @@ func isPodExecSubRoute(path string) bool {
 	default:
 		return false
 	}
+}
+
+func authorizeScopedResource(c *gin.Context, user model.User, clusterName, verb string) {
+	if !allowScopedResource(c, user, clusterName, verb) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Outside API key scope"})
+		return
+	}
+	c.Next()
+}
+
+// Use the same decoded parameters as the handler. Cross-namespace lists
+// filter each item in the generic list handler.
+func allowScopedResource(c *gin.Context, user model.User, clusterName, verb string) bool {
+	route := strings.TrimPrefix(c.FullPath(), strings.TrimRight(common.Base, "/")+"/api/v1/")
+	resource, _, _ := strings.Cut(strings.TrimPrefix(route, "_clusters/:cluster/"), "/")
+	meta := common.LookupResource(resource)
+	if meta == nil || !rbac.CanAccessCluster(user, clusterName) {
+		return false
+	}
+	ns := c.Param("namespace")
+	if resource == "pods" && strings.HasSuffix(route, "/:name/exec") {
+		verb = "exec"
+	}
+	if resource == "namespaces" && verb == "get" {
+		if name := c.Param("name"); name != "" {
+			return rbac.CanAccess(user, resource, verb, clusterName, name)
+		}
+		return rbac.HasResourcePermission(user, resource, verb, clusterName)
+	}
+	if meta.ClusterScoped {
+		return rbac.CanAccess(user, resource, verb, clusterName, common.AllNamespaces)
+	}
+	if ns == "" || ns == common.AllNamespaces {
+		if verb != "get" || c.Param("name") != "" {
+			return false
+		}
+		for _, scope := range user.KeyPolicy.Scopes {
+			if scope.Cluster == clusterName && (resource != "secrets" || scope.Secrets) {
+				return rbac.HasResourcePermission(user, resource, verb, clusterName)
+			}
+		}
+		return false
+	}
+	return len(validation.IsDNS1123Label(ns)) == 0 && rbac.CanAccess(user, resource, verb, clusterName, ns)
 }

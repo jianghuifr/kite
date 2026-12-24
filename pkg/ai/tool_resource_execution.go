@@ -46,7 +46,7 @@ func recordResourceHistory(cs *cluster.ClientSet, user pkgmodel.User, resource r
 		ErrorMessage:    errMsg,
 		OperatorID:      user.ID,
 	}
-	if user.PersonalMCP != nil {
+	if user.KeyPolicy != nil {
 		if resource.Resource == string(common.Secrets) {
 			history.ResourceYAML, history.PreviousYAML = "", ""
 			if err != nil {
@@ -54,7 +54,6 @@ func recordResourceHistory(cs *cluster.ClientSet, user pkgmodel.User, resource r
 			}
 		}
 		history.OperationSource = "mcp"
-		history.MCPTokenID = &user.PersonalMCP.ID
 	}
 	if dbErr := pkgmodel.DB.Create(&history).Error; dbErr != nil {
 		klog.Errorf("Failed to create resource history: %v", dbErr)
@@ -101,7 +100,7 @@ func executeGetResource(ctx context.Context, cs *cluster.ClientSet, user pkgmode
 		delete(annotations, "kubectl.kubernetes.io/last-applied-configuration")
 		obj.SetAnnotations(annotations)
 	}
-	if user.PersonalMCP == nil || resource.Resource != string(common.Secrets) || resource.Group != "" ||
+	if user.KeyPolicy == nil || resource.Resource != string(common.Secrets) || resource.Group != "" ||
 		!rbac.CanAccess(user, string(common.Secrets), "get", cs.Name, obj.GetNamespace()) {
 		redactSensitiveResourceData(resource, obj)
 	}
@@ -238,10 +237,10 @@ func executeListResources(ctx context.Context, cs *cluster.ClientSet, user pkgmo
 			item := list.Items[i]
 			if isNamespaces {
 				if !rbac.CanAccessNamespace(user, cs.Name, item.GetName()) ||
-					(user.PersonalMCP != nil && !rbac.CanAccess(user, historyResource, "get", cs.Name, item.GetName())) {
+					(user.KeyPolicy != nil && !rbac.CanAccess(user, historyResource, "get", cs.Name, item.GetName())) {
 					continue
 				}
-			} else if (user.PersonalMCP != nil || item.GetNamespace() != "") &&
+			} else if (user.KeyPolicy != nil || item.GetNamespace() != "") &&
 				!rbac.CanAccess(user, historyResource, string(common.VerbGet), cs.Name, item.GetNamespace()) {
 				continue
 			}

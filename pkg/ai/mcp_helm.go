@@ -19,7 +19,7 @@ import (
 // as well as the release permission, including hooks and template lookups.
 func helmWriteConfig(cs *cluster.ClientSet, namespace string, user model.User) (*action.Configuration, error) {
 	base, err := helmActionConfig(cs, namespace)
-	if err != nil || user.PersonalMCP == nil {
+	if err != nil || user.KeyPolicy == nil {
 		return base, err
 	}
 	config := rest.CopyConfig(cs.K8sClient.Configuration)
@@ -48,7 +48,7 @@ type scopedHelmTransport struct {
 func (t *scopedHelmTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	path, ok := strings.CutPrefix(req.URL.Path, t.prefix)
 	if !ok || !t.allowed(req.Method, path) {
-		return nil, fmt.Errorf("forbidden by personal MCP Helm scope")
+		return nil, fmt.Errorf("forbidden by API key Helm scope")
 	}
 	return t.next.RoundTrip(req)
 }

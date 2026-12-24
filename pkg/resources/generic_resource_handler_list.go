@@ -117,7 +117,7 @@ func (h *GenericResourceHandler[T, V]) list(c *gin.Context) (V, error) {
 		if anno != nil {
 			delete(anno, common.KubectlAnnotation)
 		}
-		if h.Name() == string(common.Namespaces) && !rbac.CanAccessNamespace(user, cs.Name, obj.GetName()) {
+		if h.Name() == string(common.Namespaces) && (!rbac.CanAccessNamespace(user, cs.Name, obj.GetName()) || (user.KeyPolicy != nil && !rbac.CanAccess(user, h.Name(), "get", cs.Name, obj.GetName()))) {
 			continue
 		}
 		if allNamespaces && obj.GetNamespace() != "" &&

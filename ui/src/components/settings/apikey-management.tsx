@@ -31,6 +31,7 @@ import { DeleteConfirmationDialog } from '@/components/delete-confirmation-dialo
 
 import { Action, ActionTable } from '../action-table'
 import { APIKeyDialog } from './apikey-dialog'
+import { APIKeyScopes } from './apikey-scopes'
 import UserRoleAssignment from './user-role-assignment'
 
 export function APIKeyManagement() {
@@ -168,6 +169,13 @@ export function APIKeyManagement() {
         cell: ({ row: { original: apiKey } }) => (
           <div className="text-sm text-muted-foreground">
             {apiKey.roles?.map((r) => r.name).join(', ') || '-'}
+            {apiKey.keyPolicy && (
+              <span className="ml-2 rounded bg-muted px-2 py-1 text-xs">
+                {t('keyScopes.badge', {
+                  count: apiKey.keyPolicy.scopes.length,
+                })}
+              </span>
+            )}
           </div>
         ),
       },
@@ -358,10 +366,12 @@ export function APIKeyManagement() {
         open={!!mcpConfigKey}
         onOpenChange={(open) => !open && setMcpConfigKey(null)}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>
               {t('apikeyManagement.mcp.title', 'MCP Server Configuration')}
+              {' · '}
+              {mcpConfigKey?.username}
             </DialogTitle>
             <DialogDescription>
               {t(
@@ -370,6 +380,18 @@ export function APIKeyManagement() {
               )}
             </DialogDescription>
           </DialogHeader>
+          {mcpConfigKey && (
+            <APIKeyScopes
+              key={mcpConfigKey.id}
+              apiKey={mcpConfigKey}
+              onSaved={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ['apikey-list'],
+                })
+                setMcpConfigKey(null)
+              }}
+            />
+          )}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-muted-foreground">

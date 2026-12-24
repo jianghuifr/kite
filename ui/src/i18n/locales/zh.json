@@ -1,7 +1,7 @@
 {
-  "personalMcp": {
+  "keyScopes": {
     "overlap": "范围重复，请移除同一集群下重叠的命名空间。",
-    "title": "个人 MCP Token",
+    "title": "限制此 API Key 的访问范围",
     "cluster": "集群",
     "all": "全部授权的 NS",
     "access": "权限",
@@ -9,14 +9,7 @@
     "read-write": "读写",
     "remove": "移除范围",
     "loadError": "加载失败，请检查权限或集群连接。",
-    "confirm": "确认撤销「{{name}}」？已配置的客户端将失去访问权限。",
-    "once": "请立即保存 MCP 配置。关闭后无法再次查看密钥。",
-    "copied": "配置已复制",
-    "manual": "请手动复制配置",
-    "copy": "复制配置",
-    "name": "名称",
-    "days": "有效期（1–365 天）",
-    "hint": "每行选择一个范围。读写允许创建和修改命名空间内的资源。高风险操作需单独勾选，仍受本人 RBAC 限制。",
+    "hint": "范围同时作用于 Kubernetes API 和 MCP，仅允许角色与范围共同授权的操作。未选范围、管理接口和代理均不可访问。高级权限默认关闭。",
     "advanced": "高级权限（默认关闭）",
     "exec": "Pod 命令执行",
     "delete": "删除资源",
@@ -25,12 +18,12 @@
     "helm": "Helm 变更",
     "warning": "这些权限可能泄露凭证或改变集群状态。仅授予可信客户端。卸载 Helm 还需删除权限。",
     "add": "添加范围",
-    "create": "创建 Token",
-    "info": "仅用于 /mcp，每次调用仍受本人当前权限限制。未选择的范围默认禁止访问。",
-    "revoke": "撤销",
-    "created": "创建于",
-    "expires": "到期于",
-    "last": "上次使用"
+    "roles": "关闭时，普通 API 和 MCP 均使用 Assign 分配的完整角色权限。",
+    "confirm": "移除限制将恢复此 Key 的全部角色权限，包括已分配的管理员权限。确定继续？",
+    "save": "保存范围",
+    "reset": "恢复角色权限",
+    "saved": "API Key 权限已更新",
+    "badge": "已限制 · {{count}}"
   },
   "common": {
     "actions": {

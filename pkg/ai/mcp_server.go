@@ -52,7 +52,7 @@ func NewMCPServer(cm MCPClusterProvider) *mcp.Server {
 	return newMCPServer(cm, false)
 }
 
-func newMCPServer(cm MCPClusterProvider, personal bool) *mcp.Server {
+func newMCPServer(cm MCPClusterProvider, scoped bool) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "kite",
 		Version: version.Version,
@@ -62,7 +62,7 @@ func newMCPServer(cm MCPClusterProvider, personal bool) *mcp.Server {
 
 	registerMCPListClustersTool(server, cm)
 	for _, def := range mcpServerToolDefinitions() {
-		if personal {
+		if scoped {
 			// New tools must be reviewed for scope enforcement before exposure.
 			switch def.Name {
 			case "list_resources", "get_resource", "get_pod_logs", "list_helm_releases", "get_cluster_overview", "query_prometheus",
@@ -80,11 +80,11 @@ func newMCPServer(cm MCPClusterProvider, personal bool) *mcp.Server {
 
 func NewMCPServerHandler(cm MCPClusterProvider) gin.HandlerFunc {
 	server := NewMCPServer(cm)
-	personalServer := newMCPServer(cm, true)
+	scopedServer := newMCPServer(cm, true)
 	httpHandler := mcp.NewStreamableHTTPHandler(
 		func(r *http.Request) *mcp.Server {
-			if rc, ok := r.Context().Value(mcpRequestContextKey{}).(mcpRequestContext); ok && rc.user.PersonalMCP != nil {
-				return personalServer
+			if rc, ok := r.Context().Value(mcpRequestContextKey{}).(mcpRequestContext); ok && rc.user.KeyPolicy != nil {
+				return scopedServer
 			}
 			return server
 		},
@@ -150,8 +150,8 @@ func registerMCPListClustersTool(server *mcp.Server, cm MCPClusterProvider) {
 			return mcpToolTextResult("Error: authenticated user not found in context", true), nil
 		}
 		clusters := cm.ListClustersForUser(reqCtx.user)
-		if key := reqCtx.user.PersonalMCP; key != nil {
-			klog.InfoS("Personal MCP tool call", "ownerID", reqCtx.user.ID, "tokenID", key.ID, "tool", "list_clusters")
+		if key := reqCtx.user.KeyPolicy; key != nil {
+			klog.InfoS("Scoped MCP tool call", "apiKeyID", reqCtx.user.ID, "tool", "list_clusters")
 		}
 		if len(clusters) == 0 {
 			return mcpToolTextResult("No accessible clusters found. Check your credential scope and Kite RBAC roles.", false), nil
@@ -225,8 +225,8 @@ func registerMCPBuiltinTool(server *mcp.Server, cm MCPClusterProvider, def agent
 			}
 		}
 
-		if reqCtx.user.PersonalMCP != nil && clusterName != "" && !rbac.CanAccessCluster(reqCtx.user, clusterName) {
-			return mcpToolTextResult("Forbidden: cluster outside token scope", true), nil
+		if reqCtx.user.KeyPolicy != nil && clusterName != "" && !rbac.CanAccessCluster(reqCtx.user, clusterName) {
+			return mcpToolTextResult("Forbidden: cluster outside API key scope", true), nil
 		}
 		cs, err := cm.GetClientSet(clusterName)
 		if err != nil {
@@ -243,10 +243,10 @@ func registerMCPBuiltinTool(server *mcp.Server, cm MCPClusterProvider, def agent
 		}
 
 		result, isErr := ExecuteToolForUser(ctx, reqCtx.user, cs, toolName, args)
-		if key := reqCtx.user.PersonalMCP; key != nil {
+		if key := reqCtx.user.KeyPolicy; key != nil {
 			namespace, _ := args["namespace"].(string)
 			name, _ := args["name"].(string)
-			klog.InfoS("Personal MCP tool call", "ownerID", reqCtx.user.ID, "tokenID", key.ID, "tool", toolName, "cluster", cs.Name, "namespace", namespace, "name", name, "success", !isErr)
+			klog.InfoS("Scoped MCP tool call", "apiKeyID", reqCtx.user.ID, "tool", toolName, "cluster", cs.Name, "namespace", namespace, "name", name, "success", !isErr)
 		}
 		return mcpToolTextResult(result, isErr), nil
 	})

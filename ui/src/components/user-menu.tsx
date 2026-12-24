@@ -4,7 +4,6 @@ import { pluginLabel } from '@/plugins/sidebar'
 import {
   CaseSensitive,
   Check,
-  KeyRound,
   LogOut,
   Minus,
   Palette,
@@ -16,12 +15,6 @@ import { useTranslation } from 'react-i18next'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +35,6 @@ import {
 } from '@/components/color-theme-provider'
 
 import { AccountSettingsDialog } from './account-settings-dialog'
-import { PersonalMcpTokens } from './personal-mcp-tokens'
 import { SidebarCustomizer } from './sidebar-customizer'
 
 const DISPLAY_SCALE_MIN = 85
@@ -50,7 +42,7 @@ const DISPLAY_SCALE_MAX = 115
 const DISPLAY_SCALE_STEP = 5
 
 export function UserMenu() {
-  const { i18n, t } = useTranslation()
+  const { i18n } = useTranslation()
   const { user, logout, hasGlobalSidebarPreference } = useAuth()
   const {
     colorTheme,
@@ -63,7 +55,6 @@ export function UserMenu() {
   } = useAppearance()
   const [open, setOpen] = useState(false)
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false)
-  const [mcpOpen, setMcpOpen] = useState(false)
   const [scaleInput, setScaleInput] = useState(String(displayScale))
   const isPasswordUser = !user?.provider || user.provider === 'password'
   const pluginThemeGroups = useMemo(() => {
@@ -85,7 +76,6 @@ export function UserMenu() {
 
   if (!user) return null
 
-  const personal = user.provider !== 'Anonymous' && user.provider !== 'api_key'
   const getInitials = (name: string) => {
     return name
       .split(' ')
@@ -170,15 +160,6 @@ export function UserMenu() {
 
           <DropdownMenuSeparator />
 
-          {personal && (
-            <DropdownMenuItem
-              className="cursor-pointer"
-              onSelect={() => setMcpOpen(true)}
-            >
-              <KeyRound className="h-4 w-4" />
-              {t('personalMcp.title')}
-            </DropdownMenuItem>
-          )}
           {isPasswordUser && (
             <>
               <DropdownMenuItem
@@ -372,19 +353,6 @@ export function UserMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {personal && (
-        <Dialog open={mcpOpen} onOpenChange={setMcpOpen}>
-          <DialogContent
-            className="sm:max-w-2xl max-h-[90vh] overflow-y-auto"
-            aria-describedby={undefined}
-          >
-            <DialogHeader>
-              <DialogTitle>{t('personalMcp.title')}</DialogTitle>
-            </DialogHeader>
-            <PersonalMcpTokens key={user.id} owner={String(user.id)} />
-          </DialogContent>
-        </Dialog>
-      )}
       {isPasswordUser && (
         <AccountSettingsDialog
           open={accountSettingsOpen}

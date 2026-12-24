@@ -725,7 +725,19 @@ export interface FetchUserListResponse {
   size: number
 }
 
+export interface APIKeyScope {
+  exec?: boolean
+  delete?: boolean
+  secrets?: boolean
+  clusterWrite?: boolean
+  helm?: boolean
+  cluster: string
+  namespace: string
+  access: 'read-only' | 'read-write'
+}
+
 export interface APIKey {
+  keyPolicy?: { scopes: APIKeyScope[] }
   id: number
   username: string
   apiKey: string

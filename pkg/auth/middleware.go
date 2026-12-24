@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/zxh326/kite/pkg/common"
@@ -32,7 +31,7 @@ func (h *AuthHandler) RequireAPIKeyAuth(c *gin.Context, token string) {
 		c.Abort()
 		return
 	}
-	apikey, err := model.GetUserByIDCached(dbID)
+	apikey, err := model.GetUserByID(dbID)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"error": "Invalid API key",
@@ -45,6 +44,10 @@ func (h *AuthHandler) RequireAPIKeyAuth(c *gin.Context, token string) {
 			"error": "Invalid API key",
 		})
 		c.Abort()
+		return
+	}
+	if apikey.KeyPolicy != nil && !allowsScopedRoute(c) {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Route unavailable to scoped API keys"})
 		return
 	}
 	model.TouchAPIKeyLastUsed(apikey)
@@ -70,40 +73,19 @@ func extractAPIKeyToken(c *gin.Context) (string, bool) {
 	return "", false
 }
 
-func (h *AuthHandler) RequireMCPCredential() gin.HandlerFunc {
+func (h *AuthHandler) RequireAPIKeyOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := extractAPIKeyToken(c)
 		if !ok {
 			c.Header("WWW-Authenticate", `Bearer realm="kite-mcp"`)
 			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "MCP credential required",
+				"error": "API key required",
 			})
 			c.Abort()
 			return
 		}
 		c.Header("WWW-Authenticate", `Bearer realm="kite-mcp"`)
-		if strings.HasPrefix(token, "_mcp_") {
-			var key model.PersonalMCPToken
-			now := time.Now().UTC()
-			if err := model.DB.Where("digest = ? AND expires_at > ?", model.MCPDigest("kite"+token), now).First(&key).Error; err != nil {
-				c.AbortWithStatusJSON(401, gin.H{"error": "Invalid or expired MCP token"})
-				return
-			}
-			owner, err := model.GetUserByID(uint64(key.OwnerID))
-			if err != nil || !owner.Enabled || owner.Provider == common.APIKeyProvider || owner.Provider == model.AnonymousUser.Provider {
-				c.AbortWithStatusJSON(401, gin.H{"error": "Inactive MCP token owner"})
-				return
-			}
-			owner.PersonalMCP = &key
-			owner.Roles = rbac.GetUserRoles(*owner)
-			c.Set("user", *owner)
-			if result := model.DB.Model(&key).UpdateColumn("last_used_at", now); result.Error != nil {
-				c.AbortWithStatusJSON(500, gin.H{"error": "Could not record token usage"})
-				return
-			}
-		} else {
-			h.RequireAPIKeyAuth(c, token)
-		}
+		h.RequireAPIKeyAuth(c, token)
 		if c.IsAborted() {
 			return
 		}
@@ -114,6 +96,10 @@ func (h *AuthHandler) RequireMCPCredential() gin.HandlerFunc {
 
 func (h *AuthHandler) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if token, ok := extractAPIKeyToken(c); ok {
+			h.RequireAPIKeyAuth(c, token)
+			return
+		}
 		if common.AnonymousUserEnabled {
 			u := model.GetAnonymousUser()
 			if u == nil {
@@ -124,13 +110,6 @@ func (h *AuthHandler) RequireAuth() gin.HandlerFunc {
 			}
 			c.Next()
 			return
-		}
-		authHeader := c.GetHeader("Authorization")
-		if authHeader != "" {
-			if after, ok := strings.CutPrefix(authHeader, "kite"); ok {
-				h.RequireAPIKeyAuth(c, after)
-				return
-			}
 		}
 		tokenString, _ := c.Cookie("auth_token")
 		if tokenString == "" {
@@ -200,4 +179,32 @@ func (h *AuthHandler) RequireAdmin() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// Only expose handlers that enforce the API key policy. In particular, an
+// admin role must never allow the key to change its own scopes or use a proxy.
+func allowsScopedRoute(c *gin.Context) bool {
+	path := strings.TrimPrefix(c.FullPath(), strings.TrimRight(common.Base, "/"))
+	if path == "/mcp" || path == "/api/v1/clusters" {
+		return true
+	}
+	route, ok := strings.CutPrefix(path, "/api/v1/")
+	if !ok {
+		return false
+	}
+	route = strings.TrimPrefix(route, "_clusters/:cluster/")
+	switch route {
+	case "resources/apply", "pods/:namespace/:name/exec", "logs/:namespace/:podName/ws":
+		return true
+	}
+	name, suffix, _ := strings.Cut(route, "/")
+	meta := common.LookupResource(name)
+	if meta == nil || string(meta.Plural) != name || meta.Plural == common.HelmReleases {
+		return false
+	}
+	switch suffix {
+	case "", ":namespace", ":namespace/:name", "_all", "_all/:name":
+		return true
+	}
+	return false
 }

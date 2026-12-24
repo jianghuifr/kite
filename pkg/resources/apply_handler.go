@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -86,6 +87,10 @@ func (h *ResourceApplyHandler) ApplyResource(c *gin.Context) {
 		}
 		authorizationNamespace := resolveApplyNamespace(obj, mapping.Scope.Name(), req.Namespace)
 		resource := common.HistoryResourceType(mapping.Resource.Resource, mapping.Resource.Group)
+		if user.KeyPolicy != nil && !allowScopedApply(user, resource, cs.Name, authorizationNamespace, gvk.Version, mapping.Scope.Name()) {
+			c.AbortWithStatusJSON(403, gin.H{"error": "Apply requires create and update within API key scope"})
+			return
+		}
 		canCreate := canAccessApplyResource(user, resource, string(common.VerbCreate), cs.Name, authorizationNamespace)
 		canUpdate := false
 		if !canCreate {
@@ -224,4 +229,11 @@ func canAccessApplyResource(user model.User, resource, verb, clusterName, namesp
 		return rbac.CanAccess(user, string(common.CRDs), verb, clusterName, namespace)
 	}
 	return false
+}
+
+func allowScopedApply(user model.User, resource, clusterName, namespace, version string, scope meta.RESTScopeName) bool {
+	if version == "" || (scope == meta.RESTScopeNameNamespace && len(validation.IsDNS1123Label(namespace)) != 0) {
+		return false
+	}
+	return canAccessApplyResource(user, resource, "create", clusterName, namespace) && canAccessApplyResource(user, resource, "update", clusterName, namespace)
 }

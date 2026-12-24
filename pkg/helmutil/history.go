@@ -7,7 +7,7 @@ import (
 	"k8s.io/klog/v2"
 )
 
-func RecordReleaseHistory(clusterName string, operatorID uint, source, opType, name, namespace string, prev, curr *release.Release, success bool, err error, tokens ...*model.PersonalMCPToken) {
+func RecordReleaseHistory(clusterName string, operatorID uint, source, opType, name, namespace string, prev, curr *release.Release, success bool, err error, policies ...*model.APIKeyPolicy) {
 	if curr != nil {
 		name = curr.Name
 		namespace = curr.Namespace
@@ -37,8 +37,7 @@ func RecordReleaseHistory(clusterName string, operatorID uint, source, opType, n
 		ErrorMessage:    errMsg,
 		OperatorID:      operatorID,
 	}
-	if len(tokens) > 0 && tokens[0] != nil {
-		history.MCPTokenID = &tokens[0].ID
+	if len(policies) > 0 && policies[0] != nil {
 		history.OperationSource = "mcp"
 		history.ResourceYAML, history.PreviousYAML = "", ""
 		if err != nil {

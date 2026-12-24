@@ -1,7 +1,7 @@
 {
-  "personalMcp": {
+  "keyScopes": {
     "overlap": "Remove overlapping namespace scopes for the same cluster.",
-    "title": "Personal MCP tokens",
+    "title": "Restrict this API key",
     "cluster": "Cluster",
     "all": "All allowed namespaces",
     "access": "Access",
@@ -9,14 +9,7 @@
     "read-write": "Read/write",
     "remove": "Remove scope",
     "loadError": "Could not load data. Check permissions and cluster connectivity.",
-    "confirm": "Revoke “{{name}}”? Connected clients will lose access.",
-    "once": "Save this MCP configuration now. The secret cannot be shown again.",
-    "copied": "Configuration copied",
-    "manual": "Copy the configuration manually",
-    "copy": "Copy config",
-    "name": "Name",
-    "days": "Lifetime (1–365 days)",
-    "hint": "Read/write permits creating and editing namespaced resources. Enable sensitive actions separately. Owner RBAC always applies.",
+    "hint": "Kubernetes API and MCP access requires both role and scope permissions. Other scopes, administration and proxies are blocked. Advanced permissions are off by default.",
     "advanced": "Advanced permissions (off by default)",
     "exec": "Pod exec",
     "delete": "Delete resources",
@@ -25,12 +18,12 @@
     "helm": "Helm changes",
     "warning": "These permissions may expose credentials or alter cluster state. Enable only for trusted clients. Helm uninstall also requires delete.",
     "add": "Add scope",
-    "create": "Create token",
-    "info": "For /mcp only. Your current permissions still apply. Unselected scopes are denied.",
-    "revoke": "Revoke",
-    "created": "Created",
-    "expires": "Expires",
-    "last": "Last used"
+    "roles": "When off, the API and MCP use all roles assigned to this key.",
+    "confirm": "Restore all assigned permissions, including any administrator privileges?",
+    "save": "Save scopes",
+    "reset": "Restore role permissions",
+    "saved": "API key permissions updated",
+    "badge": "Scoped · {{count}}"
   },
   "common": {
     "actions": {

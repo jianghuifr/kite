@@ -191,8 +191,8 @@ func AuthorizeToolForUser(ctx context.Context, user pkgmodel.User, cs *cluster.C
 		return "Error: cluster client is required", true
 	}
 
-	if user.PersonalMCP != nil {
-		return authorizePersonalMCP(ctx, user, cs, toolName, args)
+	if user.KeyPolicy != nil {
+		return authorizeScopedTool(ctx, user, cs, toolName, args)
 	}
 	permissions, err := requiredToolPermissions(ctx, cs, toolName, args)
 	if err != nil {
@@ -208,8 +208,8 @@ func AuthorizeToolForUser(ctx context.Context, user pkgmodel.User, cs *cluster.C
 	return "", false
 }
 
-func authorizePersonalMCP(ctx context.Context, user pkgmodel.User, cs *cluster.ClientSet, tool string, args map[string]any) (string, bool) {
-	const denied = "Forbidden: outside personal MCP permissions"
+func authorizeScopedTool(ctx context.Context, user pkgmodel.User, cs *cluster.ClientSet, tool string, args map[string]any) (string, bool) {
+	const denied = "Forbidden: outside API key permissions"
 	if !rbac.CanAccessCluster(user, cs.Name) {
 		return denied, true
 	}
@@ -242,13 +242,13 @@ func authorizePersonalMCP(ctx context.Context, user pkgmodel.User, cs *cluster.C
 	default:
 		return denied, true
 	}
-	if !allowsPersonalMCPPermissions(user, cs.Name, tool, perms) {
+	if !allowsScopedPermissions(user, cs.Name, tool, perms) {
 		return denied, true
 	}
 	return "", false
 }
 
-func allowsPersonalMCPPermissions(user pkgmodel.User, clusterName, tool string, perms []toolPermission) bool {
+func allowsScopedPermissions(user pkgmodel.User, clusterName, tool string, perms []toolPermission) bool {
 	if len(perms) == 0 {
 		return false
 	}
@@ -257,7 +257,7 @@ func allowsPersonalMCPPermissions(user pkgmodel.User, clusterName, tool string, 
 			return false
 		}
 		if tool == "get_cluster_overview" || tool == "query_prometheus" {
-			if !user.PersonalMCP.Allows(clusterName, "", false) || !rbac.CanAccessAllNamespaces(user, p.Resource, p.Verb, clusterName) {
+			if !user.KeyPolicy.Allows(clusterName, "", false) || !rbac.CanAccessAllNamespaces(user, p.Resource, p.Verb, clusterName) {
 				return false
 			}
 			continue
@@ -266,7 +266,7 @@ func allowsPersonalMCPPermissions(user pkgmodel.User, clusterName, tool string, 
 		if ((tool == "list_resources" || tool == "list_helm_releases") && p.Namespace == common.AllNamespaces) || (p.Resource == string(common.Namespaces) && tool == "list_resources") {
 			if p.Resource == string(common.Secrets) {
 				allowed := false
-				for _, scope := range user.PersonalMCP.Scopes {
+				for _, scope := range user.KeyPolicy.Scopes {
 					if scope.Cluster == clusterName && scope.Secrets {
 						allowed = true
 						break

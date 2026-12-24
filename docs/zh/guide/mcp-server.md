@@ -2,28 +2,30 @@
 
 Kite 内置了基于 Streamable HTTP 的 [Model Context Protocol (MCP)](https://modelcontextprotocol.io) 服务端，接入路径为 `/mcp`（如果配置了子路径，则为 `<BASE>/mcp`）。外部 AI 客户端（如 Claude Code、Cursor、VS Code 等）可以直接接入 Kite，在现有多集群管理、RBAC 权限、集群身份模拟与操作审计体系下访问 Kubernetes 集群。
 
-## 个人 MCP Token
+## API Key 访问范围
 
-在用户菜单中打开 **个人 MCP Token → 创建 Token**。填写名称和有效期（1–365 天，默认 30 天），逐行添加集群、命名空间和只读或读写权限。创建后立即复制客户端配置，密钥只显示一次。要调整权限，请撤销旧 Token 后重新创建。
+管理员打开 **设置 → API Keys → 对应行的 ⋯ → MCP Config**，勾选 **限制此 API Key 的访问范围**。逐行选择集群、命名空间和权限，点击 **保存范围**。同一个 Key 可重复编辑，客户端无需更换密钥。旧版个人 MCP Token 已停用，请替换为 API Key。
 
-同一 Token 可授权多个集群。例如，给 `dev` 的全部命名空间读写权限，给 `test/alpha` 读写权限、`test/beta` 只读权限，其他范围默认拒绝。同一集群不能同时选择全部和单独的命名空间。全部（`*`）包括今后新增且本人有权访问的命名空间。集群和命名空间按名称匹配。
+同一 API Key 可授权多个集群。例如，给 `dev` 的全部命名空间读写权限，给 `test/alpha` 读写权限、`test/beta` 只读权限，其他范围默认拒绝。同一集群不能同时选择全部和单独的命名空间。全部（`*`）包括今后新增且该 Key有权访问的命名空间。集群和命名空间按名称匹配。
 
-每次请求都会检查有效期、撤销状态、所属账号和 Kite 当前 RBAC。实际权限为当前用户权限与 Token 范围的交集。账号禁用期间 Token 无法使用。个人 Token 仅接受在 `/mcp` 使用，推荐请求头 `Authorization: Bearer kite_mcp_<secret>`。数据库只保存凭证摘要和管理信息。资源变更记录包含用户及 Token ID。
+保存后，MCP 和 Kubernetes API 同时受 **Assign 角色权限与 Key 范围的交集** 限制。未限制的 Key 保持原有角色权限。取消勾选并确认恢复角色权限会移除全部范围限制。
+
+受限 Key 可通过普通 API 获取集群列表、读写内置 Kubernetes 资源、Apply、获取 Pod 日志及执行 Pod 命令。其他管理接口、代理、动态 CR 路由及普通 Helm 接口默认拒绝。请通过 MCP 操作 Helm。禁用匿名访问，避免客户端不携带 Key 时使用独立的匿名身份。
 
 - 只读工具包括 `list_clusters`、`list_resources`、`get_resource`、`get_pod_logs` 和 `list_helm_releases`。资源与 Helm 列表按授权范围过滤。
-- `get_cluster_overview` 和 `query_prometheus` 要求 Token 选择全部命名空间且用户拥有对应的全命名空间权限。
+- `get_cluster_overview` 和 `query_prometheus` 要求 Key 选择全部命名空间且角色拥有对应的全命名空间权限。
 - 读写允许命名空间内的 `patch_resource` 和 `apply_resource`。Apply 需要同时拥有创建和更新权限。
 
 ### 高级权限
 
-每行可以独立勾选以下权限。新旧 Token 默认关闭这些开关。要给旧 Token 添加权限，请新建并验证凭证后撤销旧凭证。
+每行可独立勾选以下权限，默认关闭。
 
 | 选项 | 条件与范围 |
 |---|---|
 | 直接访问 Secret | 只读范围也能选择。允许获取 Secret 原始数据，包括可逆的 Base64 内容。写入和删除另需相应权限。 |
-| Pod 命令执行 | 读写范围内允许 `exec_in_pod`，还需用户具备 pods 的 exec 权限。 |
-| 删除资源 | 读写范围内允许 `delete_resource`，用户必须拥有对应资源的 delete 权限。 |
-| 集群级写入 | 仅对选择全部命名空间的读写范围生效。允许修改集群级资源，用户也需具有全命名空间授权。删除还需勾选删除资源。 |
+| Pod 命令执行 | 读写范围内允许 `exec_in_pod`，还需 Key 角色具备 pods 的 exec 权限。 |
+| 删除资源 | 读写范围内允许 `delete_resource`，Key 角色必须拥有对应资源的 delete 权限。 |
+| 集群级写入 | 仅对选择全部命名空间的读写范围生效。允许修改集群级资源，Key 角色也需具有全命名空间授权。删除还需勾选删除资源。 |
 | Helm 变更 | 允许安装、升级、回滚及卸载。需要读写和对应的 Helm Release 权限。卸载还需删除权限。 |
 
 Helm 在目标命名空间管理自己的 Release 存储。Chart、Hook 和模板查询访问 Kubernetes 时会再次校验资源权限，不能跨到其他命名空间。Chart 创建 Secret、删除旧对象或修改集群级资源时也需要对应的开关。权限不足时操作可能部分执行，建议先在测试集群验证。
@@ -39,7 +41,7 @@ Helm 在目标命名空间管理自己的 Release 存储。Chart、Hook 和模�
 
 ## 认证方式
 
-`/mcp` 端点支持个人 MCP Token 和 Kite API Key，不接受 Cookie JWT 或匿名访问。API Key 支持以下请求头：
+`/mcp` 端点支持 Kite API Key，不接受 Cookie JWT 或匿名访问。API Key 支持以下请求头：
 
 - `Authorization: Bearer kite<id>-<key>`（推荐）
 - `Authorization: kite<id>-<key>`

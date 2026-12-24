@@ -812,7 +812,7 @@ func executeInstallHelmRelease(ctx context.Context, cs *cluster.ClientSet, user 
 	var rel *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "install", params.Name, params.Namespace, nil, rel, runErr == nil, runErr, user.PersonalMCP)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "install", params.Name, params.Namespace, nil, rel, runErr == nil, runErr, user.KeyPolicy)
 	}()
 
 	rel, runErr = runHelmInstall(ctx, cs, params, false, user)
@@ -968,7 +968,7 @@ func executeUpgradeHelmRelease(ctx context.Context, cs *cluster.ClientSet, user 
 	var current, next *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "upgrade", params.Name, params.Namespace, current, next, runErr == nil, runErr, user.PersonalMCP)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "upgrade", params.Name, params.Namespace, current, next, runErr == nil, runErr, user.KeyPolicy)
 	}()
 
 	current, next, runErr = runHelmUpgrade(ctx, cs, params, false, user)
@@ -1014,7 +1014,7 @@ func executeRollbackHelmRelease(_ context.Context, cs *cluster.ClientSet, user m
 	var next *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "rollback", name, namespace, current, next, success, runErr, user.PersonalMCP)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "rollback", name, namespace, current, next, success, runErr, user.KeyPolicy)
 	}()
 
 	targetRevision := revision
@@ -1070,7 +1070,7 @@ func executeUninstallHelmRelease(_ context.Context, cs *cluster.ClientSet, user 
 	success := false
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "delete", name, namespace, current, nil, success, runErr, user.PersonalMCP)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "delete", name, namespace, current, nil, success, runErr, user.KeyPolicy)
 	}()
 
 	if err := helmutil.UninstallRelease(cfg, name, helmutil.UninstallReleaseOptions{
