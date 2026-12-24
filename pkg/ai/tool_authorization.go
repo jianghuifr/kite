@@ -11,7 +11,9 @@ import (
 	pkgmodel "github.com/zxh326/kite/pkg/model"
 	"github.com/zxh326/kite/pkg/rbac"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 type toolPermission struct {
@@ -189,6 +191,9 @@ func AuthorizeToolForUser(ctx context.Context, user pkgmodel.User, cs *cluster.C
 		return "Error: cluster client is required", true
 	}
 
+	if user.PersonalMCP != nil {
+		return authorizePersonalMCP(ctx, user, cs, toolName, args)
+	}
 	permissions, err := requiredToolPermissions(ctx, cs, toolName, args)
 	if err != nil {
 		return "Error: " + err.Error(), true
@@ -201,6 +206,89 @@ func AuthorizeToolForUser(ctx context.Context, user pkgmodel.User, cs *cluster.C
 		return "Forbidden: " + rbac.NoAccess(user.Key(), permission.Verb, permission.Resource, permission.Namespace, cs.Name), true
 	}
 	return "", false
+}
+
+func authorizePersonalMCP(ctx context.Context, user pkgmodel.User, cs *cluster.ClientSet, tool string, args map[string]any) (string, bool) {
+	const denied = "Forbidden: outside personal MCP permissions"
+	if !rbac.CanAccessCluster(user, cs.Name) {
+		return denied, true
+	}
+	var perms []toolPermission
+	switch tool {
+	case "apply_resource":
+		obj, err := parseResourceYAML(args)
+		if err != nil {
+			return "Error: " + err.Error(), true
+		}
+		// Authorize the precise GVK sent to Kubernetes, without a fallback to another group.
+		gvk := obj.GroupVersionKind()
+		if gvk.Version == "" {
+			return denied, true
+		}
+		mapping, err := cs.K8sClient.RESTMapper().RESTMapping(gvk.GroupKind(), gvk.Version)
+		if err != nil || (mapping.Scope.Name() == meta.RESTScopeNameNamespace && len(validation.IsDNS1123Label(obj.GetNamespace())) != 0) || (mapping.Scope.Name() == meta.RESTScopeNameRoot && obj.GetNamespace() != "") {
+			return denied, true
+		}
+		// Apply can create or update. Require both without probing the object first.
+		resource := common.HistoryResourceType(mapping.Resource.Resource, mapping.Resource.Group)
+		perms = []toolPermission{{Resource: resource, Verb: "create", Namespace: obj.GetNamespace()}, {Resource: resource, Verb: "update", Namespace: obj.GetNamespace()}}
+	case "exec_in_pod", "delete_resource", "install_helm_release", "upgrade_helm_release", "rollback_helm_release", "uninstall_helm_release",
+		"get_resource", "patch_resource", "list_resources", "get_pod_logs", "list_helm_releases", "get_cluster_overview", "query_prometheus":
+		var err error
+		perms, err = requiredToolPermissions(ctx, cs, tool, args)
+		if err != nil {
+			return "Error: " + err.Error(), true
+		}
+	default:
+		return denied, true
+	}
+	if !allowsPersonalMCPPermissions(user, cs.Name, tool, perms) {
+		return denied, true
+	}
+	return "", false
+}
+
+func allowsPersonalMCPPermissions(user pkgmodel.User, clusterName, tool string, perms []toolPermission) bool {
+	if len(perms) == 0 {
+		return false
+	}
+	for _, p := range perms {
+		if p.Namespace != "" && p.Namespace != common.AllNamespaces && len(validation.IsDNS1123Label(p.Namespace)) != 0 {
+			return false
+		}
+		if tool == "get_cluster_overview" || tool == "query_prometheus" {
+			if !user.PersonalMCP.Allows(clusterName, "", false) || !rbac.CanAccessAllNamespaces(user, p.Resource, p.Verb, clusterName) {
+				return false
+			}
+			continue
+		}
+		// Both list implementations filter individual results through CanAccess.
+		if ((tool == "list_resources" || tool == "list_helm_releases") && p.Namespace == common.AllNamespaces) || (p.Resource == string(common.Namespaces) && tool == "list_resources") {
+			if p.Resource == string(common.Secrets) {
+				allowed := false
+				for _, scope := range user.PersonalMCP.Scopes {
+					if scope.Cluster == clusterName && scope.Secrets {
+						allowed = true
+						break
+					}
+				}
+				if !allowed {
+					return false
+				}
+			}
+			if !rbac.HasResourcePermission(user, p.Resource, p.Verb, clusterName) {
+				return false
+			}
+			continue
+		}
+		if p.Namespace == common.AllNamespaces || (p.Namespace == "" && p.Verb != "get" && !rbac.CanAccessAllNamespaces(user, p.Resource, p.Verb, clusterName)) {
+			return false
+		}
+		if !rbac.CanAccess(user, p.Resource, p.Verb, clusterName, p.Namespace) {
+			return false
+		}
+	}
+	return true
 }
 
 func AuthorizeTool(c *gin.Context, cs *cluster.ClientSet, toolName string, args map[string]interface{}) (string, bool) {
@@ -238,7 +326,7 @@ func ExecuteToolForUser(ctx context.Context, user pkgmodel.User, cs *cluster.Cli
 func executeAuthorizedTool(ctx context.Context, user pkgmodel.User, cs *cluster.ClientSet, toolName string, args map[string]interface{}) (string, bool) {
 	switch toolName {
 	case "get_resource":
-		return executeGetResource(ctx, cs, args)
+		return executeGetResource(ctx, cs, user, args)
 	case "describe_resource":
 		return executeDescribeResource(ctx, cs, args)
 	case "list_resources":

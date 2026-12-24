@@ -2,7 +2,33 @@
 
 Kite exposes a built-in [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server over Streamable HTTP at `/mcp` (or `<BASE>/mcp` when configured with a subpath). External AI coding and operations clients—such as Claude Code, Cursor, or VS Code—can connect directly to Kite to inspect and manage your clusters under Kite's existing RBAC, cluster impersonation, and audit logging.
 
-## Setup
+## Personal MCP tokens
+
+Open **Personal MCP tokens → Create token** in the user menu. Enter a name and lifetime (1–365 days, default 30). Add a row for each cluster and namespace, choose read-only or read/write, then copy the client configuration. The secret is shown once. Revoke and recreate a token to change its scopes.
+
+A token can grant read/write on all of `dev`, read/write on `test/alpha`, and read-only on `test/beta`. Unselected scopes are denied. Scopes match names. All namespaces (`*`) includes future namespaces accessible to the owner and cannot overlap individual rows in the same cluster.
+
+Use `Authorization: Bearer kite_mcp_<secret>` only at `/mcp`. Kite stores a digest and metadata. Each request checks expiration, revocation, owner status and current Kite RBAC. The token only grants operations allowed by both the owner and its scopes. Resource changes record the owner and token ID.
+
+- Read tools include `list_clusters`, `list_resources`, `get_resource`, `get_pod_logs` and `list_helm_releases`. Cross-namespace results are filtered.
+- `get_cluster_overview` and `query_prometheus` require all namespaces and unrestricted owner namespace grants for the requested resources.
+- Read/write adds namespaced `patch_resource` and `apply_resource`. Apply requires both create and update.
+
+### Advanced permissions
+
+Each scope has five opt-in permissions. Existing tokens keep all five disabled. Create a replacement and revoke the old token after verification.
+
+- Direct Secret access exposes original Secret data, including reversible Base64 values. Read-only scopes may opt in. Writes and deletes require separate permissions.
+- Pod exec requires read/write and the owner's pods exec grant.
+- Delete requires read/write and the owner's delete permission.
+- Cluster-level writes require read/write on all namespaces and matching unrestricted owner permissions. Deletion also requires delete.
+- Helm changes allow install, upgrade, rollback and uninstall subject to owner RBAC. Uninstall also requires delete.
+
+Helm manages its release storage separately. Requests from charts, hooks and template lookups must stay within the release namespace or have appropriate cluster access. Secret access, deleting obsolete objects and cluster writes require the matching options. Test charts in a development cluster first because an operation may fail partway through.
+
+- Workload changes can indirectly access credentials and service accounts. Only grant write access to trusted clients and configure cluster RBAC and admission controls.
+
+## Administrator-issued API keys
 
 1. Sign in to Kite as an administrator and open **Settings → API Keys**.
 2. Click **Add API Key** to create a dedicated key for your MCP client.
@@ -11,7 +37,7 @@ Kite exposes a built-in [Model Context Protocol (MCP)](https://modelcontextproto
 
 ## Authentication
 
-The `/mcp` endpoint authenticates **only with Kite API keys** (JWT cookies and anonymous access are not accepted). Pass the key in one of the following headers:
+The `/mcp` endpoint accepts personal MCP tokens and Kite API keys (JWT cookies and anonymous access are not accepted). Pass the key in one of the following headers:
 
 - `Authorization: Bearer kite<id>-<key>` (recommended)
 - `Authorization: kite<id>-<key>`
@@ -48,14 +74,14 @@ To pin a client connection to a specific default cluster, add an optional `x-clu
 
 Kite's MCP server supports multi-cluster access through a single connection:
 
-1. Clients can call `list_clusters` to discover all clusters accessible to the API key.
+1. Clients can call `list_clusters` to discover all clusters accessible to the credential.
 2. Every cluster-scoped tool accepts an optional `cluster` parameter.
 3. Resolution order:
    - Explicit `cluster` tool argument
    - `x-cluster-name` HTTP request header
    - Kite's default cluster
 
-## Available Tools
+## API Key Tools
 
 | Category | Read-Only Tools | Mutation / Exec Tools |
 |---|---|---|
@@ -65,7 +91,7 @@ Kite's MCP server supports multi-cluster access through a single connection:
 | **Helm (Cluster)** | `list_helm_releases`, `get_helm_release`, `get_helm_release_history` | `install_helm_release`, `upgrade_helm_release`, `rollback_helm_release`, `uninstall_helm_release` |
 | **Helm (Repositories)** | `list_helm_repositories`, `search_helm_charts`, `get_helm_chart_values` | — |
 
-## Permissions And Safety
+## API Key Permissions and Safety
 
 - Every tool call is authorized against the RBAC roles assigned to the API key, including cluster access checks and Kubernetes impersonation when enabled on the target cluster.
 - Resource mutations are recorded in Kite's resource history / audit logs under the API key's identity.

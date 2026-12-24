@@ -744,6 +744,7 @@ export interface ResourceHistory {
   namespace: string
   operationType: string
   operationSource: string
+  mcpTokenId?: number
   resourceYaml: string
   previousYaml: string
   success: boolean

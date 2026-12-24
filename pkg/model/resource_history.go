@@ -23,6 +23,7 @@ type ResourceHistory struct {
 	Success      bool   `json:"success" gorm:"type:boolean"`
 	ErrorMessage string `json:"errorMessage" gorm:"type:text"`
 
+	MCPTokenID *uint `json:"mcpTokenId,omitempty"`
 	OperatorID uint  `json:"operatorId" gorm:"not null;index"`
 	Operator   *User `json:"operator" gorm:"foreignKey:OperatorID;constraint:OnDelete:CASCADE"`
 }

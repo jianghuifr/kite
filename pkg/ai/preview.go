@@ -326,7 +326,8 @@ func buildHelmInstallPreview(c *gin.Context, cs *cluster.ClientSet, args map[str
 		ResourceName: params.Name,
 		Namespace:    params.Namespace,
 	}
-	rel, dryRunErr := runHelmInstall(c.Request.Context(), cs, params, true)
+	user, _ := currentUserFromGin(c)
+	rel, dryRunErr := runHelmInstall(c.Request.Context(), cs, params, true, user)
 	if dryRunErr != nil {
 		artifact.DryRunError = dryRunErr.Error()
 		return artifact
@@ -355,7 +356,8 @@ func buildHelmUpgradePreview(c *gin.Context, cs *cluster.ClientSet, args map[str
 		ResourceName: params.Name,
 		Namespace:    params.Namespace,
 	}
-	current, next, dryRunErr := runHelmUpgrade(c.Request.Context(), cs, params, true)
+	user, _ := currentUserFromGin(c)
+	current, next, dryRunErr := runHelmUpgrade(c.Request.Context(), cs, params, true, user)
 	if dryRunErr != nil {
 		artifact.DryRunError = dryRunErr.Error()
 		return artifact

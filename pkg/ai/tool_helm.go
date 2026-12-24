@@ -772,7 +772,7 @@ func parseHelmInstallParams(args map[string]interface{}) (helmInstallParams, err
 	}, nil
 }
 
-func runHelmInstall(ctx context.Context, cs *cluster.ClientSet, params helmInstallParams, dryRun bool) (*release.Release, error) {
+func runHelmInstall(ctx context.Context, cs *cluster.ClientSet, params helmInstallParams, dryRun bool, user model.User) (*release.Release, error) {
 	repository, err := helmutil.ResolveChartRepository(params.RepositoryName, params.Source)
 	if err != nil {
 		return nil, fmt.Errorf("repository %q not found", params.RepositoryName)
@@ -781,7 +781,7 @@ func runHelmInstall(ctx context.Context, cs *cluster.ClientSet, params helmInsta
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := helmActionConfig(cs, params.Namespace)
+	cfg, err := helmWriteConfig(cs, params.Namespace, user)
 	if err != nil {
 		return nil, err
 	}
@@ -812,10 +812,10 @@ func executeInstallHelmRelease(ctx context.Context, cs *cluster.ClientSet, user 
 	var rel *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "install", params.Name, params.Namespace, nil, rel, runErr == nil, runErr)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "install", params.Name, params.Namespace, nil, rel, runErr == nil, runErr, user.PersonalMCP)
 	}()
 
-	rel, runErr = runHelmInstall(ctx, cs, params, false)
+	rel, runErr = runHelmInstall(ctx, cs, params, false, user)
 	if runErr != nil {
 		return fmt.Sprintf("Error installing Helm release %s/%s: %v", params.Namespace, params.Name, runErr), true
 	}
@@ -909,8 +909,8 @@ func parseHelmUpgradeParams(args map[string]interface{}) (helmUpgradeParams, err
 	}, nil
 }
 
-func runHelmUpgrade(ctx context.Context, cs *cluster.ClientSet, params helmUpgradeParams, dryRun bool) (*release.Release, *release.Release, error) {
-	cfg, err := helmActionConfig(cs, params.Namespace)
+func runHelmUpgrade(ctx context.Context, cs *cluster.ClientSet, params helmUpgradeParams, dryRun bool, user model.User) (*release.Release, *release.Release, error) {
+	cfg, err := helmWriteConfig(cs, params.Namespace, user)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -968,10 +968,10 @@ func executeUpgradeHelmRelease(ctx context.Context, cs *cluster.ClientSet, user 
 	var current, next *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "upgrade", params.Name, params.Namespace, current, next, runErr == nil, runErr)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "upgrade", params.Name, params.Namespace, current, next, runErr == nil, runErr, user.PersonalMCP)
 	}()
 
-	current, next, runErr = runHelmUpgrade(ctx, cs, params, false)
+	current, next, runErr = runHelmUpgrade(ctx, cs, params, false, user)
 	if runErr != nil {
 		return fmt.Sprintf("Error upgrading Helm release %s/%s: %v", params.Namespace, params.Name, runErr), true
 	}
@@ -1001,7 +1001,7 @@ func executeRollbackHelmRelease(_ context.Context, cs *cluster.ClientSet, user m
 	}
 	revision := parseOptionalInt(args, "revision", 0)
 
-	cfg, err := helmActionConfig(cs, namespace)
+	cfg, err := helmWriteConfig(cs, namespace, user)
 	if err != nil {
 		return fmt.Sprintf("Error initializing Helm client: %v", err), true
 	}
@@ -1014,7 +1014,7 @@ func executeRollbackHelmRelease(_ context.Context, cs *cluster.ClientSet, user m
 	var next *release.Release
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "rollback", name, namespace, current, next, success, runErr)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "rollback", name, namespace, current, next, success, runErr, user.PersonalMCP)
 	}()
 
 	targetRevision := revision
@@ -1058,7 +1058,7 @@ func executeUninstallHelmRelease(_ context.Context, cs *cluster.ClientSet, user 
 		description = "Uninstalled from Kite AI"
 	}
 
-	cfg, err := helmActionConfig(cs, namespace)
+	cfg, err := helmWriteConfig(cs, namespace, user)
 	if err != nil {
 		return fmt.Sprintf("Error initializing Helm client: %v", err), true
 	}
@@ -1070,7 +1070,7 @@ func executeUninstallHelmRelease(_ context.Context, cs *cluster.ClientSet, user 
 	success := false
 	var runErr error
 	defer func() {
-		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "delete", name, namespace, current, nil, success, runErr)
+		helmutil.RecordReleaseHistory(cs.Name, user.ID, "ai", "delete", name, namespace, current, nil, success, runErr, user.PersonalMCP)
 	}()
 
 	if err := helmutil.UninstallRelease(cfg, name, helmutil.UninstallReleaseOptions{

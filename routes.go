@@ -42,12 +42,12 @@ func setupAPIRouter(r *gin.RouterGroup, cm *cluster.ClusterManager) {
 	r.POST("/api/v1/cluster-agent/register", cm.RegisterClusterAgent)
 	r.GET("/api/v1/cluster-agent/manifest", cm.GetClusterAgentManifest)
 	registerAuthRoutes(r, authHandler)
-	registerUserRoutes(r, authHandler)
+	registerUserRoutes(r, authHandler, cm)
 	registerAdminRoutes(r, authHandler, cm, helmChartsHandler)
 	registerProtectedRoutes(r, authHandler, cm, helmChartsHandler)
 
 	mcpHandler := ai.NewMCPServerHandler(cm)
-	r.Match([]string{http.MethodGet, http.MethodPost, http.MethodDelete}, "/mcp", authHandler.RequireAPIKeyOnly(), mcpHandler)
+	r.Match([]string{http.MethodGet, http.MethodPost, http.MethodDelete}, "/mcp", authHandler.RequireMCPCredential(), mcpHandler)
 }
 
 func registerBaseRoutes(r *gin.RouterGroup) {
@@ -75,8 +75,12 @@ func registerAuthRoutes(r *gin.RouterGroup, authHandler *auth.AuthHandler) {
 	authGroup.GET("/user", authHandler.RequireAuth(), authHandler.GetUser)
 }
 
-func registerUserRoutes(r *gin.RouterGroup, authHandler *auth.AuthHandler) {
+func registerUserRoutes(r *gin.RouterGroup, authHandler *auth.AuthHandler, cm *cluster.ClusterManager) {
 	userGroup := r.Group("/api/users")
+	tokens := userGroup.Group("/me/mcp-tokens", authHandler.RequireAuth(), users.RequirePersonalAccount)
+	tokens.GET("", users.ListPersonalMCP)
+	tokens.POST("", users.CreatePersonalMCP(cm))
+	tokens.DELETE("/:id", users.RevokePersonalMCP)
 	userGroup.PUT("/me", authHandler.RequireAuth(), users.UpdateCurrentUser)
 	userGroup.POST("/me/password", authHandler.RequireAuth(), users.ChangeCurrentUserPassword)
 	userGroup.POST("/me/mfa/setup", authHandler.RequireAuth(), users.SetupCurrentUserMFA)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/zxh326/kite/pkg/common"
@@ -69,19 +70,40 @@ func extractAPIKeyToken(c *gin.Context) (string, bool) {
 	return "", false
 }
 
-func (h *AuthHandler) RequireAPIKeyOnly() gin.HandlerFunc {
+func (h *AuthHandler) RequireMCPCredential() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token, ok := extractAPIKeyToken(c)
 		if !ok {
 			c.Header("WWW-Authenticate", `Bearer realm="kite-mcp"`)
 			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "API key required",
+				"error": "MCP credential required",
 			})
 			c.Abort()
 			return
 		}
 		c.Header("WWW-Authenticate", `Bearer realm="kite-mcp"`)
-		h.RequireAPIKeyAuth(c, token)
+		if strings.HasPrefix(token, "_mcp_") {
+			var key model.PersonalMCPToken
+			now := time.Now().UTC()
+			if err := model.DB.Where("digest = ? AND expires_at > ?", model.MCPDigest("kite"+token), now).First(&key).Error; err != nil {
+				c.AbortWithStatusJSON(401, gin.H{"error": "Invalid or expired MCP token"})
+				return
+			}
+			owner, err := model.GetUserByID(uint64(key.OwnerID))
+			if err != nil || !owner.Enabled || owner.Provider == common.APIKeyProvider || owner.Provider == model.AnonymousUser.Provider {
+				c.AbortWithStatusJSON(401, gin.H{"error": "Inactive MCP token owner"})
+				return
+			}
+			owner.PersonalMCP = &key
+			owner.Roles = rbac.GetUserRoles(*owner)
+			c.Set("user", *owner)
+			if result := model.DB.Model(&key).UpdateColumn("last_used_at", now); result.Error != nil {
+				c.AbortWithStatusJSON(500, gin.H{"error": "Could not record token usage"})
+				return
+			}
+		} else {
+			h.RequireAPIKeyAuth(c, token)
+		}
 		if c.IsAborted() {
 			return
 		}

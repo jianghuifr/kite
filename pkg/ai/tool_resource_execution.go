@@ -46,6 +46,16 @@ func recordResourceHistory(cs *cluster.ClientSet, user pkgmodel.User, resource r
 		ErrorMessage:    errMsg,
 		OperatorID:      user.ID,
 	}
+	if user.PersonalMCP != nil {
+		if resource.Resource == string(common.Secrets) {
+			history.ResourceYAML, history.PreviousYAML = "", ""
+			if err != nil {
+				history.ErrorMessage = "Secret operation failed"
+			}
+		}
+		history.OperationSource = "mcp"
+		history.MCPTokenID = &user.PersonalMCP.ID
+	}
 	if dbErr := pkgmodel.DB.Create(&history).Error; dbErr != nil {
 		klog.Errorf("Failed to create resource history: %v", dbErr)
 	}
@@ -63,7 +73,7 @@ func objectToYAML(obj *unstructured.Unstructured) string {
 	return string(yamlBytes)
 }
 
-func executeGetResource(ctx context.Context, cs *cluster.ClientSet, args map[string]interface{}) (string, bool) {
+func executeGetResource(ctx context.Context, cs *cluster.ClientSet, user pkgmodel.User, args map[string]interface{}) (string, bool) {
 	kind, err := getRequiredString(args, "kind")
 	if err != nil {
 		return "Error: " + err.Error(), true
@@ -91,7 +101,10 @@ func executeGetResource(ctx context.Context, cs *cluster.ClientSet, args map[str
 		delete(annotations, "kubectl.kubernetes.io/last-applied-configuration")
 		obj.SetAnnotations(annotations)
 	}
-	redactSensitiveResourceData(resource, obj)
+	if user.PersonalMCP == nil || resource.Resource != string(common.Secrets) || resource.Group != "" ||
+		!rbac.CanAccess(user, string(common.Secrets), "get", cs.Name, obj.GetNamespace()) {
+		redactSensitiveResourceData(resource, obj)
+	}
 
 	yamlBytes, err := yaml.Marshal(obj.Object)
 	if err != nil {
@@ -224,10 +237,11 @@ func executeListResources(ctx context.Context, cs *cluster.ClientSet, user pkgmo
 		for i := range list.Items {
 			item := list.Items[i]
 			if isNamespaces {
-				if !rbac.CanAccessNamespace(user, cs.Name, item.GetName()) {
+				if !rbac.CanAccessNamespace(user, cs.Name, item.GetName()) ||
+					(user.PersonalMCP != nil && !rbac.CanAccess(user, historyResource, "get", cs.Name, item.GetName())) {
 					continue
 				}
-			} else if item.GetNamespace() != "" &&
+			} else if (user.PersonalMCP != nil || item.GetNamespace() != "") &&
 				!rbac.CanAccess(user, historyResource, string(common.VerbGet), cs.Name, item.GetNamespace()) {
 				continue
 			}

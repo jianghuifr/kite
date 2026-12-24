@@ -93,6 +93,7 @@ func InitDB() {
 	models := []interface{}{
 		User{},
 		PasskeyCredential{},
+		PersonalMCPToken{},
 		Cluster{},
 		GeneralSetting{},
 		LDAPSetting{},

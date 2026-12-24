@@ -49,6 +49,11 @@ func compilePattern(pattern string) *regexp.Regexp {
 
 // CanAccess checks if user/oidcGroup can access resource with verb in cluster/namespace
 func CanAccess(user model.User, resource, verb, cluster, namespace string) bool {
+	if key := user.PersonalMCP; key != nil {
+		if !key.AllowsAction(cluster, namespace, resource, verb) {
+			return false
+		}
+	}
 	roles := GetUserRoles(user)
 	for _, role := range roles {
 		if match(role.Clusters, cluster) &&
@@ -109,6 +114,19 @@ func HasResourcePermission(user model.User, resource, verb, cluster string) bool
 }
 
 func CanAccessCluster(user model.User, name string) bool {
+	if key := user.PersonalMCP; key != nil {
+		return slices.ContainsFunc(key.Scopes, func(s model.MCPScope) bool {
+			if s.Cluster != name {
+				return false
+			}
+			owner := user
+			owner.PersonalMCP = nil
+			if s.Namespace == "*" {
+				return CanAccessCluster(owner, name)
+			}
+			return CanAccessNamespace(owner, name, s.Namespace)
+		})
+	}
 	roles := GetUserRoles(user)
 	for _, role := range roles {
 		if match(role.Clusters, name) {
@@ -119,6 +137,9 @@ func CanAccessCluster(user model.User, name string) bool {
 }
 
 func CanAccessNamespace(user model.User, cluster, name string) bool {
+	if key := user.PersonalMCP; key != nil && !key.Allows(cluster, name, false) {
+		return false
+	}
 	roles := GetUserRoles(user)
 	for _, role := range roles {
 		if match(role.Clusters, cluster) && match(role.Namespaces, name) {

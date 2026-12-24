@@ -148,6 +148,11 @@ export function AuditLog() {
                 apikey
               </span>
             )}
+            {row.original.mcpTokenId && (
+              <Badge variant="outline" className="ml-2">
+                MCP #{row.original.mcpTokenId}
+              </Badge>
+            )}
             {row.original.operationSource === 'ai' && (
               <span className="ml-2 text-xs text-muted-foreground italic">
                 AI

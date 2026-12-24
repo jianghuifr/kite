@@ -29,8 +29,9 @@ type User struct {
 	MFAEnabled  bool         `json:"mfa_enabled" gorm:"column:mfa_enabled;type:boolean;not null;default:false"`
 	MFASecret   SecretString `json:"-" gorm:"column:mfa_secret;type:text"`
 
-	APIKey SecretString  `json:"apiKey,omitempty" gorm:"type:text"`
-	Roles  []common.Role `json:"roles,omitempty" gorm:"-"`
+	PersonalMCP *PersonalMCPToken `json:"-" gorm:"-"`
+	APIKey      SecretString      `json:"apiKey,omitempty" gorm:"type:text"`
+	Roles       []common.Role     `json:"roles,omitempty" gorm:"-"`
 
 	SidebarPreference string `json:"sidebar_preference,omitempty" gorm:"type:text"`
 }

@@ -17,6 +17,7 @@ import (
 	pkgmodel "github.com/zxh326/kite/pkg/model"
 	"github.com/zxh326/kite/pkg/rbac"
 	"github.com/zxh326/kite/pkg/version"
+	"k8s.io/klog/v2"
 )
 
 type MCPClusterProvider interface {
@@ -37,7 +38,7 @@ var clusterIndependentMCPTools = map[string]bool{
 	"get_helm_chart_values":  true,
 }
 
-const mcpServerInstructions = `Kite MCP Server provides multi-cluster Kubernetes, Helm, and Prometheus access authorized by the caller's Kite API key and RBAC roles.
+const mcpServerInstructions = `Kite MCP Server provides multi-cluster Kubernetes, Helm, and Prometheus access authorized by the caller's credential and Kite RBAC roles.
 
 Cluster selection:
 - Call list_clusters first when the user mentions a specific cluster, wants to compare clusters, or when you are unsure which cluster is active.
@@ -48,6 +49,10 @@ Diagnostics and safety:
 - All calls are enforced by Kite RBAC. Mutation and exec tools execute immediately when permitted, so confirm intent with the user before creating, modifying, deleting, or executing commands in cluster resources.`
 
 func NewMCPServer(cm MCPClusterProvider) *mcp.Server {
+	return newMCPServer(cm, false)
+}
+
+func newMCPServer(cm MCPClusterProvider, personal bool) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "kite",
 		Version: version.Version,
@@ -57,6 +62,16 @@ func NewMCPServer(cm MCPClusterProvider) *mcp.Server {
 
 	registerMCPListClustersTool(server, cm)
 	for _, def := range mcpServerToolDefinitions() {
+		if personal {
+			// New tools must be reviewed for scope enforcement before exposure.
+			switch def.Name {
+			case "list_resources", "get_resource", "get_pod_logs", "list_helm_releases", "get_cluster_overview", "query_prometheus",
+				"patch_resource", "apply_resource", "delete_resource", "exec_in_pod",
+				"install_helm_release", "upgrade_helm_release", "rollback_helm_release", "uninstall_helm_release":
+			default:
+				continue
+			}
+		}
 		registerMCPBuiltinTool(server, cm, def)
 	}
 
@@ -65,8 +80,14 @@ func NewMCPServer(cm MCPClusterProvider) *mcp.Server {
 
 func NewMCPServerHandler(cm MCPClusterProvider) gin.HandlerFunc {
 	server := NewMCPServer(cm)
+	personalServer := newMCPServer(cm, true)
 	httpHandler := mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return server },
+		func(r *http.Request) *mcp.Server {
+			if rc, ok := r.Context().Value(mcpRequestContextKey{}).(mcpRequestContext); ok && rc.user.PersonalMCP != nil {
+				return personalServer
+			}
+			return server
+		},
 		&mcp.StreamableHTTPOptions{
 			Stateless:                    true,
 			PropagateRequestCancellation: true,
@@ -78,7 +99,7 @@ func NewMCPServerHandler(cm MCPClusterProvider) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, ok := currentUserFromGin(c)
 		if !ok {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "API key required"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "MCP credential required"})
 			return
 		}
 		defaultCluster := strings.TrimSpace(c.GetHeader(middleware.ClusterNameHeader))
@@ -112,7 +133,7 @@ func registerMCPListClustersTool(server *mcp.Server, cm MCPClusterProvider) {
 	destructive := false
 	server.AddTool(&mcp.Tool{
 		Name:        "list_clusters",
-		Description: "List Kubernetes clusters accessible to this API key, including version, default status, and connection errors.",
+		Description: "List Kubernetes clusters accessible to this credential, including version, default status, and connection errors.",
 		InputSchema: map[string]any{
 			"type":       "object",
 			"properties": map[string]any{},
@@ -129,8 +150,11 @@ func registerMCPListClustersTool(server *mcp.Server, cm MCPClusterProvider) {
 			return mcpToolTextResult("Error: authenticated user not found in context", true), nil
 		}
 		clusters := cm.ListClustersForUser(reqCtx.user)
+		if key := reqCtx.user.PersonalMCP; key != nil {
+			klog.InfoS("Personal MCP tool call", "ownerID", reqCtx.user.ID, "tokenID", key.ID, "tool", "list_clusters")
+		}
 		if len(clusters) == 0 {
-			return mcpToolTextResult("No accessible clusters found. Ensure this API key has roles assigned in Kite RBAC.", false), nil
+			return mcpToolTextResult("No accessible clusters found. Check your credential scope and Kite RBAC roles.", false), nil
 		}
 		data, err := json.MarshalIndent(clusters, "", "  ")
 		if err != nil {
@@ -201,6 +225,9 @@ func registerMCPBuiltinTool(server *mcp.Server, cm MCPClusterProvider, def agent
 			}
 		}
 
+		if reqCtx.user.PersonalMCP != nil && clusterName != "" && !rbac.CanAccessCluster(reqCtx.user, clusterName) {
+			return mcpToolTextResult("Forbidden: cluster outside token scope", true), nil
+		}
 		cs, err := cm.GetClientSet(clusterName)
 		if err != nil {
 			return mcpToolTextResult("Error: "+err.Error(), true), nil //nolint:nilerr
@@ -216,6 +243,11 @@ func registerMCPBuiltinTool(server *mcp.Server, cm MCPClusterProvider, def agent
 		}
 
 		result, isErr := ExecuteToolForUser(ctx, reqCtx.user, cs, toolName, args)
+		if key := reqCtx.user.PersonalMCP; key != nil {
+			namespace, _ := args["namespace"].(string)
+			name, _ := args["name"].(string)
+			klog.InfoS("Personal MCP tool call", "ownerID", reqCtx.user.ID, "tokenID", key.ID, "tool", toolName, "cluster", cs.Name, "namespace", namespace, "name", name, "success", !isErr)
+		}
 		return mcpToolTextResult(result, isErr), nil
 	})
 }
